@@ -1,0 +1,246 @@
+<!doctype html>
+<!--
+  mozaik.alparslansemiz.com since 2026-12-26: the program lives at
+  cizelge.asders.net. With no program kept in this browser the reader is sent
+  there; with one, a plain redirect would leave it behind on this origin, so
+  the page stays and offers the move (platform/storage/move.ts) or a file.
+  Nothing here deletes a program.
+-->
+<html lang="tr">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="robots" content="noindex" />
+    <!-- ad: ASDers Çizelge -->
+    <title>ASDers Çizelge</title>
+    <style>
+      body {
+        font: 1.25rem/1.5 system-ui, sans-serif;
+        margin: 3rem auto;
+        max-width: 40rem;
+        padding: 0 1rem;
+        color: #1b1f2a;
+        background: #f4f5f7;
+      }
+      a {
+        color: #2e4ba8;
+        font-weight: 600;
+      }
+      button {
+        font: inherit;
+        padding: 0.5rem 1rem;
+        margin: 0.5rem 0.5rem 0 0;
+        border-radius: 0.5rem;
+        border: 1px solid #2e4ba8;
+        background: #2e4ba8;
+        color: #fff;
+        cursor: pointer;
+      }
+      button.ikincil {
+        background: #fff;
+        color: #2e4ba8;
+      }
+      [hidden] {
+        display: none;
+      }
+    </style>
+  </head>
+  <body>
+    <p id="yonlen">ASDers Çizelge artık burada değil. <a href="https://cizelge.asders.net/">ASDers Çizelge programını açın</a>.</p>
+    <div id="tasi" hidden>
+      <p>
+        <b>ASDers Çizelge yeni adresine taşındı:</b>
+        <a href="https://cizelge.asders.net/">https://cizelge.asders.net/</a>.
+        Programlarınız bu tarayıcıda burada duruyor. Oraya götürmek için <b>Programları taşı</b>
+        düğmesine basın; burada da kalırlar.
+      </p>
+      <button id="tasiDugme">Programları taşı</button>
+      <button id="dosyaDugme" class="ikincil">Bütün programları dosyaya koy</button>
+      <p id="durum" role="status"></p>
+      <button id="hamDugme" class="ikincil" hidden>Açılamayan kaydı indir</button>
+    </div>
+    <script>
+      (function () {
+        var YENI = 'https://cizelge.asders.net';
+        var TAG = 'mozaik-tasima';
+
+        function git() {
+          location.replace(YENI + '/');
+        }
+        // Why the new address did not take everything (move.ts, `neden`).
+        var NEDEN = {
+          kilitli: 'Deneme ya da lisans süresi bitmiş: programlar yeni adrese eklenmedi.',
+          depo: 'Yeni adresin deposu dolu ya da kapalı: programların hepsi yazılamadı.',
+          okunmadi:
+            'Bazı programlar okunamadığı için (eksik, bozuk ya da daha yeni sürümden) yeni adrese eklenmedi.',
+          baska: 'Yeni adrese yazılamadı. Programın başka bir penceresi açıksa kapatın.',
+        };
+        function soyle(metin) {
+          document.getElementById('durum').textContent = metin;
+        }
+
+        // The plans on this origin, read the way Mozaik's library is laid
+        // out (DATA.md, "Depolama anahtarları"): plan "1" under the historical
+        // key, the others under ders-programi-plan-<id>.
+        // Stored plans that are not JSON are not in the file: named, and their
+        // text is offered as it is.
+        var atlanan = [];
+        var alinan = 0;
+
+        function paket() {
+          var lib = null;
+          try {
+            lib = JSON.parse(localStorage.getItem('ders-programi-planlar'));
+          } catch (e) {}
+          if (!lib || !Array.isArray(lib.plans)) {
+            lib = { activeId: '1', plans: [{ id: '1', name: 'Plan 1', draft: false }] };
+          }
+          var plans = [];
+          atlanan = [];
+          lib.plans.forEach(function (p) {
+            var key = p.id === '1' ? 'ders-programi' : 'ders-programi-plan-' + p.id;
+            var text = localStorage.getItem(key);
+            if (text === null) return;
+            var state;
+            try {
+              state = JSON.parse(text);
+            } catch (e) {
+              atlanan.push({ id: p.id, ad: p.name, metin: text });
+              return;
+            }
+            plans.push({ id: p.id, name: p.name, draft: p.draft === true, state: state });
+          });
+          alinan = plans.length;
+          // A school nobody wrote anything into is nothing to carry.
+          var dolu = plans.some(function (p) {
+            return ['teachers', 'classes', 'lessons', 'rooms'].some(function (k) {
+              return p.state && Array.isArray(p.state[k]) && p.state[k].length > 0;
+            });
+          });
+          if (!dolu && atlanan.length === 0) return null;
+          return JSON.stringify({
+            bundleVersion: 1,
+            savedAt: new Date().toISOString(),
+            activeId: lib.activeId,
+            plans: plans,
+          });
+        }
+
+        function indir(ad, metin) {
+          var url = URL.createObjectURL(new Blob([metin], { type: 'application/json' }));
+          var a = document.createElement('a');
+          a.href = url;
+          a.download = ad;
+          document.body.appendChild(a);
+          a.click();
+          a.remove();
+          setTimeout(function () {
+            URL.revokeObjectURL(url);
+          }, 30000);
+        }
+
+        function dosyaya(text, neden) {
+          var d = new Date();
+          var iki = function (n) {
+            return (n < 10 ? '0' : '') + n;
+          };
+          var dosyaAdi =
+            'ders-programi-tumu-' + d.getFullYear() + '-' + iki(d.getMonth() + 1) + '-' +
+            iki(d.getDate()) + '-' + iki(d.getHours()) + iki(d.getMinutes()) + '.json';
+          indir(dosyaAdi, text);
+          var eksik = atlanan.length > 0;
+          if (eksik && neden === 'okunmadi') neden = undefined;
+          var adlar = atlanan
+            .map(function (p) {
+              return p.ad;
+            })
+            .join(', ');
+          soyle(
+            (NEDEN.hasOwnProperty(neden) ? NEDEN[neden] + ' ' : '') +
+              (eksik
+                ? alinan + atlanan.length + ' programdan ' + alinan + ' tanesi dosyada; açılamayan: ' +
+                  adlar + '. Eski adreste duruyor, silinmedi. Dosyayı yeni adreste '
+                : 'Bütün programlar bir dosyaya yazıldı (İndirilenler). Yeni adreste ') +
+              'Dosya → Dosyadan aç ile açın.',
+          );
+          var ham = document.getElementById('hamDugme');
+          ham.hidden = !eksik;
+          ham.onclick = function () {
+            atlanan.forEach(function (p) {
+              indir('ders-programi-ham-' + p.id + '.json', p.metin);
+            });
+          };
+        }
+
+        function tasi(text) {
+          var w = window.open(YENI + '/?tasima=1', '_blank');
+          if (!w) return dosyaya(text);
+          var gitti = false;
+          var bitti = false;
+          soyle('Yeni adres açıldı. Oradaki soruyu cevaplayın.');
+          function dinle(e) {
+            if (bitti || e.origin !== YENI || e.source !== w) return;
+            var d = e.data;
+            if (!d || d.tur !== TAG || d.v !== 1) return;
+            if (d.adim === 'hazir' && !gitti) {
+              gitti = true;
+              w.postMessage({ tur: TAG, v: 1, adim: 'paket', paket: text }, YENI);
+            } else if (d.adim === 'sonuc' && gitti) {
+              bitti = true;
+              removeEventListener('message', dinle);
+              if (d.durum === 'acildi' && atlanan.length === 0) {
+                soyle('Programlar yeni adrese taşındı. Bundan sonra programı yeni adresinden açın.');
+              } else if (d.durum === 'vazgecildi') {
+                soyle('Hiçbir program taşınmadı.');
+              } else {
+                dosyaya(text, d.neden);
+              }
+            }
+          }
+          addEventListener('message', dinle);
+          setTimeout(function () {
+            if (!gitti && !bitti) {
+              bitti = true;
+              removeEventListener('message', dinle);
+              dosyaya(text);
+            }
+          }, 60000);
+        }
+
+        function devam() {
+          var text = null;
+          try {
+            text = paket();
+          } catch (e) {}
+          if (text === null) return git();
+          document.getElementById('yonlen').hidden = true;
+          document.getElementById('tasi').hidden = false;
+          document.getElementById('tasiDugme').onclick = function () {
+            tasi(paket() || text);
+          };
+          document.getElementById('dosyaDugme').onclick = function () {
+            dosyaya(paket() || text);
+          };
+        }
+
+        if ('serviceWorker' in navigator) {
+          // The page's own guard beside the worker's: the old worker is
+          // removed from here too, before anything else happens.
+          navigator.serviceWorker
+            .getRegistrations()
+            .then(function (list) {
+              return Promise.all(
+                list
+                  .map(function (r) {
+                    return r.unregister();
+                  }),
+              );
+            })
+            .then(devam, devam);
+        } else {
+          devam();
+        }
+      })();
+    </script>
+  </body>
+</html>
